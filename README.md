@@ -50,3 +50,7 @@ The `Dockerfile` builds the standalone server. Set `API_URL` to the API's addres
 | `src/components/ui` | shadcn/ui components, copied from the dashboard |
 
 Mermaid is pinned to 12.4.1. Version 13.0.0 drew two-line labels on top of each other.
+
+## License
+
+[Apache 2.0](LICENSE). The pages in `lscs-docs-content` are not covered: they stay private to LSCS.
