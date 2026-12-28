@@ -68,6 +68,9 @@ jobs:
           tail -20 api.log web.log
           exit 1
       - run: npm run test:e2e
+        env:
+          # Where the browser tests find the API, to sign in as its made-up people.
+          API_DIR: ${{ github.workspace }}/.api
 
   scan:
     runs-on: ubuntu-latest
