@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev, staging, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: docs
+          POSTGRES_PASSWORD: local-only
+          POSTGRES_DB: docs
+        ports: ['5435:5432']
+        options: >-
+          --health-cmd "pg_isready -U docs -d docs"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    # Made up, for the sample API only. It never contacts Google or LSCS Core.
+    env:
+      BETTER_AUTH_SECRET: made-up-secret-for-tests-only-000000
+      GOOGLE_CLIENT_ID: sample
+      GOOGLE_CLIENT_SECRET: sample
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx cypress install
+      # Formatting, lint, types, unit tests, and the build.
+      - run: npm run check
+      # The browser tests run against the API's sample server, with made-up pages and people.
+      # It's checked out after the checks above, so they don't look at its files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dlsu-lscs/lscs-docs-api
+          ref: dev
+          path: .api
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+        working-directory: .api
+      - name: Start the sample API and site
+        run: |
+          (cd .api && npm run sample > ../api.log 2>&1 &)
+          (npm run sample > web.log 2>&1 &)
+          for _ in $(seq 1 120); do
+            curl -sf -o /dev/null http://127.0.0.1:4101/api/v1/health/ready &&
+              curl -sf -o /dev/null http://localhost:3100/sign-in && exit 0
+            sleep 2
+          done
+          tail -20 api.log web.log
+          exit 1
+      - run: npm run test:e2e
+
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for committed secrets
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git /repo --redact
+      - name: Look for vulnerable packages
+        run: npm audit --omit=dev --audit-level=high --package-lock-only
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build .
