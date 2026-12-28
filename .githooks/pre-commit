@@ -1,0 +1,24 @@
+#!/bin/sh
+# Quick checks before each commit. Lint and tests run on the pull request.
+# Turn it on once per clone: git config core.hooksPath .githooks
+
+private=$(git diff --cached --name-only --diff-filter=ACMR |
+  grep -iE '\.(csv|tsv|xlsx?|ods|pdf|pem|key)$|(^|/)\.env(\.[^/]*)?$' | grep -vE '(^|/)\.env\.example$')
+if [ -n "$private" ]; then
+  echo "This repo is public, so member lists, PDFs, keys and .env files can't be committed:"
+  echo "$private"
+  echo "Take them out with: git restore --staged <file>"
+  exit 1
+fi
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+if [ ! -x node_modules/.bin/prettier ]; then
+  echo "Prettier isn't installed. Run: npm ci"
+  exit 1
+fi
+if ! git diff --cached --name-only --diff-filter=ACMR -z |
+  xargs -0 node_modules/.bin/prettier --check --ignore-unknown >/dev/null; then
+  echo "Some files aren't formatted. Run: npm run format"
+  exit 1
+fi

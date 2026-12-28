@@ -10,6 +10,7 @@ You need Node.js 26. Set up and start `lscs-docs-api` first.
 
 ```bash
 npm ci
+git config core.hooksPath .githooks   # quick checks before each commit
 npm run dev          # http://localhost:3000
 ```
 
